@@ -1,1 +1,136 @@
 @import "tailwindcss";
+
+/* ── Design tokens ─────────────────────────────────── */
+:root {
+  --cream:        #FAF6F0;
+  --cream-card:   #FFFDF9;
+  --red:          #B91C1C;
+  --red-light:    #FEE2E2;
+  --red-mid:      #DC2626;
+  --ink:          #1C1917;
+  --ink-muted:    #57534E;
+  --ink-faint:    #A8A29E;
+  --rule:         #E7E0D8;
+  --stamp-border: #C4A29A;
+}
+
+/* ── Base ──────────────────────────────────────────── */
+body {
+  background-color: var(--cream);
+  color: var(--ink);
+  font-family: 'Lora', Georgia, serif;
+}
+
+/* Paper grain texture overlay (pure CSS, original) */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  opacity: 0.5;
+}
+
+#root {
+  position: relative;
+  z-index: 1;
+}
+
+/* ── Typography helpers ────────────────────────────── */
+.font-hand   { font-family: 'Caveat', cursive; }
+.font-serif  { font-family: 'Playfair Display', 'Georgia', serif; }
+.font-body   { font-family: 'Lora', Georgia, serif; }
+
+/* ── Ruled notebook lines behind content sections ──── */
+.ruled-bg {
+  background-image: repeating-linear-gradient(
+    transparent,
+    transparent 27px,
+    var(--rule) 27px,
+    var(--rule) 28px
+  );
+}
+
+/* ── Red squiggle underline ─────────────────────────── */
+.squiggle {
+  position: relative;
+  display: inline-block;
+}
+.squiggle::after {
+  content: '';
+  position: absolute;
+  bottom: -6px;
+  left: 0;
+  width: 100%;
+  height: 6px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='6' viewBox='0 0 40 6'%3E%3Cpath d='M0 3 Q5 0 10 3 Q15 6 20 3 Q25 0 30 3 Q35 6 40 3' fill='none' stroke='%23B91C1C' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: repeat-x;
+  background-size: 40px 6px;
+}
+
+/* ── Index card shadow ──────────────────────────────── */
+.card-shadow {
+  box-shadow:
+    2px 2px 0px 0px var(--rule),
+    4px 4px 0px 0px #E7DDD3;
+}
+
+.card-shadow:hover {
+  box-shadow:
+    3px 3px 0px 0px var(--stamp-border),
+    6px 6px 0px 0px #D4B8B0;
+  transform: translate(-1px, -1px);
+}
+
+/* ── Stamp-style genre badge ───────────────────────── */
+.stamp {
+  font-family: 'Caveat', cursive;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+  padding: 1px 7px;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+
+/* ── Handwritten button ─────────────────────────────── */
+.btn-nominate {
+  font-family: 'Caveat', cursive;
+  font-size: 1.1rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: var(--red);
+  color: white;
+  border: none;
+  border-radius: 4px;
+  padding: 9px 16px;
+  cursor: pointer;
+  position: relative;
+  transition: background 0.15s, transform 0.1s;
+}
+.btn-nominate:hover {
+  background: var(--red-mid);
+  transform: translateY(-1px);
+}
+.btn-nominate:active {
+  transform: translateY(0);
+}
+
+/* ── Paper tape decorative strip on header ──────────── */
+.tape {
+  display: inline-block;
+  background: rgba(185, 28, 28, 0.12);
+  border-top: 1px solid rgba(185, 28, 28, 0.2);
+  border-bottom: 1px solid rgba(185, 28, 28, 0.2);
+  padding: 2px 18px;
+  transform: rotate(-1deg);
+  font-family: 'Caveat', cursive;
+  font-size: 0.85rem;
+  color: var(--red);
+  letter-spacing: 0.04em;
+}

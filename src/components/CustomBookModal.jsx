@@ -45,14 +45,14 @@ export default function CustomBookModal({ onClose, onNominate }) {
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-start justify-center z-50 p-4 pt-16 overflow-y-auto">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg">
+      <div className="rounded-sm shadow-2xl w-full max-w-lg" style={{ background: 'var(--cream-card)' }}>
         {/* Modal header */}
-        <div className="flex items-center justify-between p-5 border-b border-gray-100">
-          <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
-            <BookOpen size={18} className="text-amber-500" />
+        <div className="flex items-center justify-between p-5" style={{ borderBottom: '1px solid var(--rule)' }}>
+          <h2 className="flex items-center gap-2" style={{ fontFamily: "'Caveat', cursive", fontSize: '1.4rem', fontWeight: 700, color: 'var(--ink)' }}>
+            <BookOpen size={18} style={{ color: 'var(--red)' }} />
             Add your own book
           </h2>
-          <button onClick={onClose} className="p-1 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-gray-600 transition">
+          <button onClick={onClose} className="p-1 rounded transition hover:opacity-60" style={{ color: 'var(--ink-faint)' }}>
             <X size={18} />
           </button>
         </div>
@@ -61,7 +61,7 @@ export default function CustomBookModal({ onClose, onNominate }) {
         <div className="p-5">
           <form onSubmit={handleSearch} className="flex gap-2 mb-4">
             <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={15} />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2" size={15} style={{ color: 'var(--ink-faint)' }} />
               <input
                 ref={inputRef}
                 type="text"
@@ -69,20 +69,35 @@ export default function CustomBookModal({ onClose, onNominate }) {
                 value={query}
                 onChange={e => setQuery(e.target.value)}
                 placeholder="Search by title or author…"
-                className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
+                className="w-full pl-9 pr-4 py-2.5 rounded-sm border text-sm focus:outline-none focus:ring-2"
+                style={{
+                  fontFamily: "'Lora', serif",
+                  borderColor: 'var(--rule)',
+                  background: 'var(--cream)',
+                  color: 'var(--ink)',
+                  '--tw-ring-color': 'var(--red)',
+                }}
               />
             </div>
             <button
               type="submit"
               disabled={loading || !query.trim()}
-              className="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 disabled:opacity-40 text-white text-sm font-semibold rounded-xl transition"
+              className="px-4 py-2.5 disabled:opacity-40 transition"
+              style={{
+                fontFamily: "'Caveat', cursive",
+                fontSize: '1rem',
+                fontWeight: 700,
+                background: 'var(--red)',
+                color: 'white',
+                borderRadius: '3px',
+              }}
             >
               {loading ? <Loader2 size={15} className="animate-spin" /> : 'Search'}
             </button>
           </form>
 
           {error && (
-            <p className="text-sm text-red-500 mb-4">{error}</p>
+            <p className="text-sm mb-4" style={{ fontFamily: "'Caveat', cursive", color: 'var(--red)' }}>{error}</p>
           )}
 
           {/* Results */}
@@ -106,28 +121,27 @@ function SearchResultCard({ book, onNominate }) {
     : null
 
   return (
-    <div className="flex gap-3 p-3 rounded-xl border border-gray-100 hover:border-amber-200 hover:bg-amber-50 transition">
-      <div className="flex-shrink-0 w-12 h-16 rounded overflow-hidden shadow-sm bg-amber-100 flex items-center justify-center">
+    <div
+      className="flex gap-3 p-3 rounded-sm border transition"
+      style={{ borderColor: 'var(--rule)', background: 'var(--cream)' }}
+    >
+      <div className="flex-shrink-0 w-12 h-16 rounded-sm overflow-hidden shadow-sm flex items-center justify-center" style={{ background: 'var(--rule)' }}>
         {coverUrl && !imgError ? (
-          <img
-            src={coverUrl}
-            alt={book.title}
-            className="w-full h-full object-cover"
-            onError={() => setImgError(true)}
-          />
+          <img src={coverUrl} alt={book.title} className="w-full h-full object-cover" onError={() => setImgError(true)} />
         ) : (
-          <BookOpen size={16} className="text-amber-400" />
+          <BookOpen size={16} style={{ color: 'var(--ink-faint)' }} />
         )}
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold text-gray-900 line-clamp-1">{book.title}</p>
-        <p className="text-xs text-gray-500 mb-0.5">{book.author}</p>
-        {book.pages && <p className="text-xs text-gray-400">{book.pages} pages</p>}
+        <p className="line-clamp-1" style={{ fontFamily: "'Playfair Display', serif", fontWeight: 700, fontSize: '0.85rem', color: 'var(--ink)' }}>{book.title}</p>
+        <p className="italic" style={{ fontFamily: "'Lora', serif", fontSize: '0.75rem', color: 'var(--ink-muted)' }}>{book.author}</p>
+        {book.pages && <p style={{ fontFamily: "'Caveat', cursive", fontSize: '0.8rem', color: 'var(--ink-faint)' }}>{book.pages} pages</p>}
       </div>
       <div className="flex-shrink-0 flex items-center">
         <button
           onClick={() => onNominate(book)}
-          className="text-xs font-semibold text-amber-600 hover:text-amber-700 border border-amber-300 hover:border-amber-400 px-3 py-1.5 rounded-lg transition"
+          className="px-3 py-1.5 rounded-sm border transition hover:opacity-80"
+          style={{ fontFamily: "'Caveat', cursive", fontSize: '0.9rem', fontWeight: 700, color: 'var(--red)', borderColor: 'var(--red)' }}
         >
           Nominate
         </button>

@@ -17,7 +17,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-amber-50">
+    <div className="min-h-screen" style={{ backgroundColor: 'var(--cream)' }}>
       {page === 'catalog' && (
         <CatalogPage onNominate={handleNominate} />
       )}
