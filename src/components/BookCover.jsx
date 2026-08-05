@@ -10,9 +10,6 @@ const GENRE_STAMP = {
   'Historical Fiction':           'text-amber-900',
   'Historical Fiction / Mystery': 'text-amber-900',
   'Historical Fiction / Thriller':'text-amber-900',
-  'Romance':                      'text-pink-800',
-  'Romance / Comedy':             'text-pink-800',
-  'Romance / Contemporary':       'text-pink-800',
   'Nonfiction / History':         'text-emerald-800',
   'Nonfiction / Science':         'text-emerald-800',
   'Nonfiction':                   'text-emerald-800',
@@ -47,12 +44,15 @@ function toIsbn10(isbn13) {
 const PLACEHOLDER_W = 1
 
 // ─── Source sequence ──────────────────────────────────────────────────────────
-// direct (OL by-id URL already known)  →  ol-isbn13  →  ol-isbn10  →  done
+// 1. OL by-id URL (most reliable for OL-sourced books)
+// 2. Any other direct cover URL (e.g. NYT CDN)
+// 3. OL by ISBN-13 → ISBN-10 fallback
 function buildSources(isbn, coverUrl) {
   const list = []
-  // API-sourced books already have a reliable OL by-id URL
   if (coverUrl?.includes('covers.openlibrary.org/b/id/')) {
-    list.push({ key: 'direct', url: coverUrl.replace(/-[SML]\.jpg$/, '-L.jpg') })
+    list.push({ key: 'ol-id', url: coverUrl.replace(/-[SML]\.jpg$/, '-L.jpg') })
+  } else if (coverUrl?.startsWith('http')) {
+    list.push({ key: 'direct', url: coverUrl })
   }
   if (isbn) {
     list.push({ key: 'ol13', url: OL_ISBN(isbn) })

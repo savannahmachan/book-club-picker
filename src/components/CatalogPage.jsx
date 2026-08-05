@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from 'react'
+import { useState, useMemo } from 'react'
 import { Search, Plus, X, SlidersHorizontal, Loader2 } from 'lucide-react'
 import books from '../books.json'
 import BookCover, { genreColor } from './BookCover'
@@ -29,9 +29,9 @@ function lengthMatch(pages, filter) {
 // Inline SVG scribble-underline for the header
 function ScribbleUnderline() {
   return (
-    <svg viewBox="0 0 260 10" xmlns="http://www.w3.org/2000/svg" className="w-full max-w-xs mt-1" aria-hidden>
+    <svg viewBox="0 0 520 10" xmlns="http://www.w3.org/2000/svg" className="w-full max-w-xl mt-1" aria-hidden>
       <path
-        d="M2 6 C20 2, 40 9, 65 5 C90 1, 110 8, 135 5 C160 2, 180 8, 200 5 C220 2, 240 7, 258 5"
+        d="M2 6 C18 2, 38 9, 65 5 C92 1, 115 8, 145 5 C175 2, 198 8, 228 5 C258 2, 280 8, 310 5 C340 2, 362 8, 390 5 C418 2, 440 8, 466 5 C490 2, 505 7, 518 5"
         fill="none"
         stroke="#B91C1C"
         strokeWidth="2.5"
@@ -62,7 +62,6 @@ export default function CatalogPage({ onNominate }) {
   const [vibe, setVibe] = useState('any')
   const [showFilters, setShowFilters] = useState(false)
   const [showCustomModal, setShowCustomModal] = useState(false)
-  const [discoverEnabled, setDiscoverEnabled] = useState(false)
 
   // Curated static books
   const filtered = useMemo(() => {
@@ -77,31 +76,22 @@ export default function CatalogPage({ onNominate }) {
     })
   }, [search, genre, length, vibe])
 
-  // Live Google Books feed
+  // Live NYT feed — always enabled, loaded manually via button
   const { books: liveBooks, loading: liveLoading, hasMore, loadMore, error: liveError } =
-    useGoogleBooks({ genre, search, enabled: discoverEnabled })
+    useGoogleBooks({ genre, search, enabled: true })
 
-  // Keep a stable ref to loadMore so the observer doesn't need to re-mount on every render
-  const loadMoreRef = useRef(loadMore)
-  useEffect(() => { loadMoreRef.current = loadMore }, [loadMore])
-
-  // When the user clicks "Discover More", trigger the first load immediately.
-  // The IntersectionObserver won't re-fire because the sentinel is already in view.
-  useEffect(() => {
-    if (discoverEnabled) loadMoreRef.current()
-  }, [discoverEnabled])
-
-  const sentinelRef = useRef(null)
-  useEffect(() => {
-    const el = sentinelRef.current
-    if (!el) return
-    const observer = new IntersectionObserver(
-      ([entry]) => { if (entry.isIntersecting) loadMoreRef.current() },
-      { rootMargin: '300px' }
-    )
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, []) // mount once — always calls latest loadMore via ref
+  // Apply the same filters to live books (page count / vibe pass through if unavailable)
+  const filteredLive = useMemo(() => {
+    return liveBooks.filter(b => {
+      const matchSearch = !search ||
+        b.title.toLowerCase().includes(search.toLowerCase()) ||
+        b.author.toLowerCase().includes(search.toLowerCase())
+      const matchGenre = genre === 'any' || b.genre === genre
+      const matchLength = b.pages ? lengthMatch(b.pages, length) : true
+      const matchVibe = vibe === 'any' || !b.vibe || b.vibe === vibe
+      return matchSearch && matchGenre && matchLength && matchVibe
+    })
+  }, [liveBooks, search, genre, length, vibe])
 
   const activeFilterCount = [genre !== 'any', length !== 'any', vibe !== 'any'].filter(Boolean).length
 
@@ -114,26 +104,15 @@ export default function CatalogPage({ onNominate }) {
 
       {/* ── Header ─────────────────────────────── */}
       <header className="pt-10 pb-8 text-center">
-        <div className="flex items-center justify-center gap-2 mb-2">
-          <BookDoodle className="w-7 h-6 opacity-80" />
-          <span className="tape">August Pick</span>
-          <BookDoodle className="w-7 h-6 opacity-80 scale-x-[-1]" />
-        </div>
         <h1
-          className="text-5xl sm:text-6xl mt-3 mb-0 leading-none"
-          style={{ fontFamily: "'Caveat', cursive", fontWeight: 700, color: 'var(--ink)' }}
+          className="mt-3 mb-0 leading-none"
+          style={{ fontFamily: "'Abril Fatface', Georgia, serif", fontSize: 'clamp(2.8rem, 7vw, 4.4rem)', color: '#B91C1C' }}
         >
-          Book Club Picker
+          Our Next Read
         </h1>
         <div className="flex justify-center">
           <ScribbleUnderline />
         </div>
-        <p
-          className="mt-4 text-base italic"
-          style={{ fontFamily: "'Lora', serif", color: 'var(--ink-muted)' }}
-        >
-          Browse the shelf, find your next obsession, nominate it to the group.
-        </p>
       </header>
 
       {/* ── Search + controls ──────────────────── */}
@@ -250,8 +229,8 @@ export default function CatalogPage({ onNominate }) {
         </div>
       )}
 
-      {/* ── Curated grid ───────────────────────── */}
-      {filtered.length === 0 && liveBooks.length === 0 ? (
+      {/* ── Unified grid ───────────────────────── */}
+      {filtered.length === 0 && filteredLive.length === 0 ? (
         <div className="text-center py-20" style={{ color: 'var(--ink-faint)' }}>
           <p style={{ fontFamily: "'Lora', serif", fontStyle: 'italic', fontSize: '1rem' }}>Nothing on this shelf…</p>
           <button onClick={clearFilters} className="mt-2 text-xs hover:underline" style={{ color: 'var(--red)', fontFamily: "'Lora', serif" }}>
@@ -260,63 +239,51 @@ export default function CatalogPage({ onNominate }) {
         </div>
       ) : (
         <>
-          {/* Curated books — no divider label */}
-          {filtered.length > 0 && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-10">
-              {filtered.map(book => <BookCard key={book.id} book={book} onNominate={onNominate} />)}
-            </div>
-          )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {filtered.map(book => <BookCard key={book.id} book={book} onNominate={onNominate} />)}
+            {filteredLive.map(book => <BookCard key={book.id} book={book} onNominate={onNominate} />)}
+          </div>
 
-          {/* ── Discover More button / live feed ── */}
-          {!discoverEnabled ? (
-            <div className="flex justify-center py-8">
+          {/* ── Discover More / Load More button ── */}
+          <div className="flex flex-col items-center py-10 gap-3">
+            {liveError && (
+              <p style={{ fontFamily: "'Lora', serif", fontStyle: 'italic', fontSize: '0.8rem', color: 'var(--ink-faint)' }}>
+                Couldn't load more — check your connection.
+              </p>
+            )}
+            {!hasMore && liveBooks.length > 0 ? (
+              <p style={{ fontFamily: "'Lora', serif", fontStyle: 'italic', fontSize: '0.8rem', color: 'var(--ink-faint)' }}>
+                — end of shelf —
+              </p>
+            ) : (
               <button
-                onClick={() => setDiscoverEnabled(true)}
-                className="flex items-center gap-3 px-8 py-4 rounded-sm border-2 transition-all hover:scale-[1.02]"
+                onClick={loadMore}
+                disabled={liveLoading}
+                className="flex items-center gap-3 px-8 py-4 rounded-sm transition-all hover:scale-[1.02] disabled:opacity-60 disabled:cursor-default disabled:hover:scale-100"
                 style={{
                   fontFamily: "'Caveat', cursive",
                   fontSize: '1.3rem',
                   fontWeight: 700,
                   color: 'var(--red)',
-                  borderColor: 'var(--red)',
-                  background: 'var(--cream-card)',
+                  background: 'transparent',
+                  border: 'none',
                   letterSpacing: '0.02em',
                 }}
               >
-                <span style={{ fontSize: '1.4rem' }}>📚</span>
-                Discover More Books
-                <span style={{ fontSize: '1.1rem', opacity: 0.6 }}>↓</span>
+                {liveLoading ? (
+                  <>
+                    <Loader2 size={18} className="animate-spin" />
+                    Loading…
+                  </>
+                ) : (
+                  <>
+                    {liveBooks.length === 0 ? 'Discover More Books' : 'Load More'}
+                    <span style={{ fontSize: '1.1rem', opacity: 0.6 }}>↓</span>
+                  </>
+                )}
               </button>
-            </div>
-          ) : (
-            <>
-              {liveBooks.length > 0 && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {liveBooks.map(book => <BookCard key={book.id} book={book} onNominate={onNominate} />)}
-                </div>
-              )}
-
-              {/* Scroll sentinel for subsequent pages */}
-              <div ref={sentinelRef} className="py-6 flex justify-center">
-                {liveLoading && (
-                  <div className="flex items-center gap-2" style={{ color: 'var(--ink-faint)', fontFamily: "'Lora', serif", fontStyle: 'italic', fontSize: '0.85rem' }}>
-                    <Loader2 size={15} className="animate-spin" />
-                    Loading more books…
-                  </div>
-                )}
-                {liveError && (
-                  <p style={{ fontFamily: "'Lora', serif", fontStyle: 'italic', fontSize: '0.8rem', color: 'var(--ink-faint)' }}>
-                    Couldn't load more — check your connection.
-                  </p>
-                )}
-                {!liveLoading && !hasMore && liveBooks.length > 0 && (
-                  <p style={{ fontFamily: "'Lora', serif", fontStyle: 'italic', fontSize: '0.8rem', color: 'var(--ink-faint)' }}>
-                    — end of shelf —
-                  </p>
-                )}
-              </div>
-            </>
-          )}
+            )}
+          </div>
         </>
       )}
 
@@ -405,7 +372,7 @@ function BookCard({ book, onNominate }) {
           onClick={() => onNominate(book)}
           className="btn-nominate w-full"
         >
-          Nominate this book →
+          Nominate this book
         </button>
       </div>
     </article>

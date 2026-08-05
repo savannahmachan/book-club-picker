@@ -1,160 +1,128 @@
 /**
- * useGoogleBooks — Open Library Search API implementation.
- * Fetches recent (2012–present), popular, book-club-worthy titles.
- * Cover images use the `cover_i` ID → reliable HTTPS thumbnail.
+ * useGoogleBooks — NYT Books API implementation.
+ * Cycles through NYT bestseller lists (fiction + nonfiction, current + past)
+ * to surface high-quality, popular book club candidates.
  */
 import { useState, useEffect, useRef, useCallback } from 'react'
 
-const MAX = 20
-const BASE = 'https://openlibrary.org/search.json'
-const COVER = (id, size = 'M') => `https://covers.openlibrary.org/b/id/${id}-${size}.jpg`
-const FIELDS = 'key,title,author_name,cover_i,number_of_pages_median,subject,first_publish_year'
-const DESC_LIMIT = 280 // characters to show
+const NYT_KEY  = '52oVi3cGqBfVVwvBSQvp4M1nGez3TLblD8e29bSOxrYqH3Rx'
+const NYT_BASE = 'https://api.nytimes.com/svc/books/v3/lists'
 
-async function fetchWorkDescription(workKey) {
-  try {
-    const res = await fetch(`https://openlibrary.org${workKey}.json`)
-    if (!res.ok) return ''
-    const data = await res.json()
-    const raw = data.description
-    const text = typeof raw === 'string' ? raw : raw?.value ?? ''
-    // Strip markdown/links and trim to a readable length
-    return text
-      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-      .replace(/[\r\n]+/g, ' ')
-      .trim()
-      .slice(0, DESC_LIMIT) + (text.length > DESC_LIMIT ? '…' : '')
-  } catch {
-    return ''
-  }
+// Each entry = one "Load More" press — fetches BOTH fiction + nonfiction for that date.
+const DATE_SCHEDULE = [
+  'current',
+  '2025-06-01',
+  '2025-01-01',
+  '2024-07-01',
+  '2024-01-01',
+  '2023-07-01',
+  '2023-01-01',
+  '2022-07-01',
+]
+
+const FICTION_LIST    = 'combined-print-and-e-book-fiction'
+const NONFICTION_LIST = 'combined-print-and-e-book-nonfiction'
+
+const ROMANCE_PATTERN = /\bromance\b|\bfalling for\b|\bfake dating\b|\bsecond chance love\b|\bsmall.town love\b|\bheat level\b|\bsteamy\b|\blove story\b|\bsoulmates?\b/i
+
+// Matches sequel indicators in title or description
+const SEQUEL_PATTERN = /\b(book|vol\.?|volume|part|no\.?)\s*[2-9]\b|#[2-9]\b|\b(two|three|four|five|six|seven|eight|nine|ten)\b.{0,20}\b(book|novel|installment|volume|part)\b|\b(second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\s+(book|novel|installment|volume|part)\b|\bsequel\b/i
+
+function isRomance(book) {
+  const text = `${book.title} ${book.description}`
+  return ROMANCE_PATTERN.test(text)
 }
 
-// Year range: recent enough to feel current, old enough to have settled popularity
-const YEAR_RANGE = 'first_publish_year:[2012 TO 2026]'
-
-// Per-genre search queries tuned for book-club-quality recent results
-const GENRE_QUERY = {
-  'Thriller':                       `thriller suspense novel ${YEAR_RANGE}`,
-  'Thriller / Satire':              `thriller fiction satire ${YEAR_RANGE}`,
-  'Literary Thriller':              `literary thriller psychological fiction ${YEAR_RANGE}`,
-  'Sci-Fi':                         `science fiction novel ${YEAR_RANGE}`,
-  'Sci-Fi / Thriller':              `science fiction thriller novel ${YEAR_RANGE}`,
-  'Sci-Fi / Dystopia':              `dystopia science fiction novel ${YEAR_RANGE}`,
-  'Literary Fiction':               `literary fiction novel award ${YEAR_RANGE}`,
-  'Literary Fiction / Dystopia':    `literary fiction dystopia novel ${YEAR_RANGE}`,
-  'Historical Fiction':             `historical fiction novel ${YEAR_RANGE}`,
-  'Historical Fiction / Mystery':   `historical fiction mystery novel ${YEAR_RANGE}`,
-  'Historical Fiction / Thriller':  `historical fiction thriller novel ${YEAR_RANGE}`,
-  'Romance':                        `romance fiction contemporary novel ${YEAR_RANGE}`,
-  'Romance / Comedy':               `romance comedy fiction novel ${YEAR_RANGE}`,
-  'Romance / Contemporary':         `contemporary romance fiction novel ${YEAR_RANGE}`,
-  'Contemporary Fiction':           `contemporary fiction novel ${YEAR_RANGE}`,
-  'Memoir':                         `memoir biography nonfiction ${YEAR_RANGE}`,
-  'Nonfiction':                     `popular nonfiction book ${YEAR_RANGE}`,
-  'Nonfiction / History':           `history nonfiction popular ${YEAR_RANGE}`,
-  'Nonfiction / Science':           `popular science nonfiction ${YEAR_RANGE}`,
-  'Mystery / Comedy':               `mystery fiction humor novel ${YEAR_RANGE}`,
-  'Fantasy / Gothic':               `fantasy fiction gothic novel ${YEAR_RANGE}`,
-  'Fantasy / Romance':              `fantasy romance fiction novel ${YEAR_RANGE}`,
+function isSequel(book) {
+  const text = `${book.title} ${book.description}`
+  return SEQUEL_PATTERN.test(text)
 }
 
-const DEFAULT_QUERY = `bestseller fiction novel book club ${YEAR_RANGE}`
-
-function buildQ(genre, search) {
-  if (search && search.trim()) {
-    // For explicit search, add year range only if no year-like string already in query
-    return search.trim()
-  }
-  return (genre && genre !== 'any' && GENRE_QUERY[genre])
-    ? GENRE_QUERY[genre]
-    : DEFAULT_QUERY
-}
-
-function normalizeDoc(doc) {
-  if (!doc.cover_i) return null
-  if (!doc.first_publish_year || doc.first_publish_year < 2010) return null
-
-  const subject = (doc.subject || [])
-    .find(s => s.length > 3 && s.length < 35 && !/^\d/.test(s))
-    || 'Fiction'
-
+function normalizeBook(book, listName) {
+  if (!book.title || !book.author) return null
+  const isNonfiction = listName.includes('nonfiction')
+  const isbn = book.primary_isbn13 || book.isbns?.[0]?.isbn13 || null
   return {
-    id: `ol-${doc.key}`,
-    title: doc.title,
-    author: (doc.author_name || ['Unknown'])[0],
-    genre: subject,
-    pages: doc.number_of_pages_median || null,
-    isbn: null,
-    cover: COVER(doc.cover_i),
-    description: '',        // filled in async below
-    workKey: doc.key,       // e.g. /works/OL123W — used for description fetch
-    source: 'Open Library',
-    vibe: 'light',
-    year: doc.first_publish_year,
+    id:          `nyt-${isbn || book.title.replace(/\W+/g, '-').toLowerCase()}`,
+    title:       book.title,
+    author:      book.author,
+    genre:       isNonfiction ? 'Nonfiction' : 'Fiction',
+    pages:       null,
+    isbn,
+    cover:       book.book_image || null,
+    description: book.description || '',
+    source:      'NYT Bestseller',
+    vibe:        'light',
   }
 }
 
 export function useGoogleBooks({ genre, search, enabled = true }) {
-  const [books, setBooks] = useState([])
+  const [books, setBooks]     = useState([])
   const [loading, setLoading] = useState(false)
   const [hasMore, setHasMore] = useState(true)
-  const [error, setError] = useState(null)
+  const [error, setError]     = useState(null)
 
-  const offsetRef = useRef(0)
-  const loadingRef = useRef(false)
+  const idxRef      = useRef(0)
+  const seenRef     = useRef(new Set())
+  const loadingRef  = useRef(false)
 
   // Reset on filter change
   useEffect(() => {
     setBooks([])
     setHasMore(true)
     setError(null)
-    offsetRef.current = 0
+    idxRef.current     = 0
+    seenRef.current    = new Set()
     loadingRef.current = false
   }, [genre, search])
 
   const loadMore = useCallback(async () => {
     if (loadingRef.current || !hasMore || !enabled) return
+    if (idxRef.current >= DATE_SCHEDULE.length) { setHasMore(false); return }
+
     loadingRef.current = true
     setLoading(true)
     setError(null)
 
     try {
-      const q = buildQ(genre, search)
-      const url = new URL(BASE)
-      url.searchParams.set('q', q)
-      url.searchParams.set('sort', 'editions')
-      url.searchParams.set('limit', MAX)
-      url.searchParams.set('offset', offsetRef.current)
-      url.searchParams.set('fields', FIELDS)
-      url.searchParams.set('lang', 'eng')
+      const date = DATE_SCHEDULE[idxRef.current++]
 
-      const res = await fetch(url.toString())
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const data = await res.json()
+      // Fetch fiction + nonfiction in parallel
+      const [ficRes, nfRes] = await Promise.all([
+        fetch(`${NYT_BASE}/${date}/${FICTION_LIST}.json?api-key=${NYT_KEY}`),
+        fetch(`${NYT_BASE}/${date}/${NONFICTION_LIST}.json?api-key=${NYT_KEY}`),
+      ])
 
-      const items = (data.docs || [])
-        .map(normalizeDoc)
+      const [ficData, nfData] = await Promise.all([ficRes.json(), nfRes.json()])
+
+      const ficBooks = (ficData.results?.books || []).map(b => normalizeBook(b, FICTION_LIST))
+      const nfBooks  = (nfData.results?.books  || []).map(b => normalizeBook(b, NONFICTION_LIST))
+
+      // Interleave: fiction, nonfiction, fiction, nonfiction…
+      const interleaved = []
+      const len = Math.max(ficBooks.length, nfBooks.length)
+      for (let i = 0; i < len; i++) {
+        if (ficBooks[i]) interleaved.push(ficBooks[i])
+        if (nfBooks[i])  interleaved.push(nfBooks[i])
+      }
+
+      const newBooks = interleaved
         .filter(Boolean)
+        .filter(b => !isRomance(b) && !isSequel(b))
+        .filter(b => {
+          const key = b.title.toLowerCase()
+          if (seenRef.current.has(key)) return false
+          seenRef.current.add(key)
+          return true
+        })
+        .filter(b => {
+          if (!search?.trim()) return true
+          const q = search.toLowerCase()
+          return b.title.toLowerCase().includes(q) || b.author.toLowerCase().includes(q)
+        })
 
-      // 1. Add cards immediately (descriptions empty)
-      setBooks(prev => {
-        const seen = new Set(prev.map(b => b.title.toLowerCase()))
-        return [...prev, ...items.filter(b => !seen.has(b.title.toLowerCase()))]
-      })
-
-      offsetRef.current += MAX
-      const totalFound = data.numFound || 0
-      setHasMore(items.length > 0 && offsetRef.current < Math.min(totalFound, 200))
-
-      // 2. Fetch descriptions in parallel, then patch them into state
-      const ids = items.map(b => b.id)
-      Promise.all(items.map(b => fetchWorkDescription(b.workKey))).then(descs => {
-        setBooks(prev => prev.map(book => {
-          const idx = ids.indexOf(book.id)
-          if (idx !== -1 && descs[idx]) return { ...book, description: descs[idx] }
-          return book
-        }))
-      })
+      setBooks(prev => [...prev, ...newBooks])
+      setHasMore(idxRef.current < DATE_SCHEDULE.length)
     } catch (e) {
       setError(e.message)
       setHasMore(false)
